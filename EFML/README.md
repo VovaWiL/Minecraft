@@ -5,7 +5,8 @@ EFML is a browser-side manager for Eaglercraft clients and EaglerForge JavaScrip
 ## What works
 
 - Stores uploaded EaglerForge-compatible `.js` mods in the browser's IndexedDB.
-- Transfers those mods into an imported EaglerForge client using its `addFileMod` / `getMods` / `removeMod` API.
+- Transfers those mods into an imported EaglerForge client using its `addFileMod` / `getMods` / `getMod` / `removeMod` API.
+- Includes a small test mod that prints a chat message when the ModAPI `load` event fires.
 - Reloads the imported client after installing mods so the EaglerForge mod loader can load them on startup.
 - Keeps the original client available as a fallback.
 - Can inspect and store Forge `.jar` files as archives for reference.

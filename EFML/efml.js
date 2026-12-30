@@ -92,10 +92,8 @@ function init(){
        for(let i=0;i<60;i++){try{if(typeof win.addFileMod==="function"){ready=true;break;}}catch(_){} await new Promise(r=>setTimeout(r,500));}
        if(!ready){jsStatus.textContent="Клиент запущен, но EaglerForge ModAPI/загрузчик не обнаружен. Проверь, что HTML действительно обработан Injector.";return;}
        try{
-         for(const mod of mods){const current=await win.getMods();const index=current.indexOf(mod.filename);if(index>=0)await win.removeMod(index);await win.addFileMod(mod.filename,mod.code);}
-         jsStatus.textContent="Установлено JS-модов: "+mods.length+". Перезагружаю игру для их загрузки…";
-         frame.onload=null;
-         frame.srcdoc=html;
+         let changed=false;for(const mod of mods){const current=await win.getMods();const index=current.indexOf(mod.filename);const oldCode=index>=0?await win.getMod(mod.filename):null;if(oldCode===mod.code)continue;if(index>=0)await win.removeMod(index);await win.addFileMod(mod.filename,mod.code);changed=true;}
+         if(changed){jsStatus.textContent="Установлено/обновлено JS-модов: "+mods.length+". Перезагружаю игру…";frame.onload=null;frame.srcdoc=html;}else{jsStatus.textContent="JS-моды уже установлены и загружаются клиентом: "+mods.length+".";}
        }catch(e){jsStatus.textContent="Ошибка передачи модов в EaglerForge: "+e.message;}
      },{once:true});
    }else{frame.onload=null;frame.src="./client.html";clientStatus.textContent="Запущен стандартный клиент. Для ModAPI нужен импортированный EaglerForge-клиент.";}

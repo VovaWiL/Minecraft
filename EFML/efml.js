@@ -1,11 +1,11 @@
 /* EFML browser-side mod library. Forge Java bytecode is inspected and stored, not executed. */
 (() => {
 "use strict";
-const decoder=new TextDecoder(), max=64*1024*1024, DB="efml-mod-library", STORE="mods";
+const decoder=new TextDecoder(), max=64*1024*1024, DB="efml-mod-library", STORE="mods", CLIENTS="clients";
 const u16=(v,p)=>v.getUint16(p,true),u32=(v,p)=>v.getUint32(p,true);
-function openDB(){return new Promise((ok,no)=>{const q=indexedDB.open(DB,1);q.onupgradeneeded=()=>q.result.createObjectStore(STORE,{keyPath:"id"});q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});}
-async function dbop(mode,fn){const db=await openDB();return new Promise((ok,no)=>{const tx=db.transaction(STORE,mode),s=tx.objectStore(STORE);let result;try{result=fn(s);}catch(e){no(e);return;}tx.oncomplete=()=>{db.close();ok(result?.result);};tx.onerror=()=>{db.close();no(tx.error);};});}
-async function allMods(){const db=await openDB();return new Promise((ok,no)=>{const q=db.transaction(STORE).objectStore(STORE).getAll();q.onsuccess=()=>{db.close();ok(q.result||[])};q.onerror=()=>{db.close();no(q.error)}});}
+function openDB(){return new Promise((ok,no)=>{const q=indexedDB.open(DB,2);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains(STORE))q.result.createObjectStore(STORE,{keyPath:"id"});if(!q.result.objectStoreNames.contains(CLIENTS))q.result.createObjectStore(CLIENTS,{keyPath:"id"});};q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});}
+async function dbop(mode,fn,store=STORE){const db=await openDB();return new Promise((ok,no)=>{const tx=db.transaction(store,mode),s=tx.objectStore(store);let result;try{result=fn(s);}catch(e){no(e);return;}tx.oncomplete=()=>{db.close();ok(result?.result);};tx.onerror=()=>{db.close();no(tx.error);};});}
+async function allMods(store=STORE){const db=await openDB();return new Promise((ok,no)=>{const q=db.transaction(store).objectStore(store).getAll();q.onsuccess=()=>{db.close();ok(q.result||[])};q.onerror=()=>{db.close();no(q.error)}});}
 async function inspect(file){
  if(file.size>max)throw Error("JAR больше 64 МБ");
  const b=new Uint8Array(await file.arrayBuffer()),v=new DataView(b.buffer);let e=-1;
@@ -27,9 +27,23 @@ function init(){
  el("h1",{textContent:"EFML — Eaglercraft Forge Mod Loader"},panel);
  el("p",{textContent:"Библиотека JAR-модов: добавляй файлы, смотри их состав и храни их в браузере."},panel);
  const input=el("input",{type:"file",accept:".jar,application/java-archive"},panel);
+ const clientTitle=el("h2",{textContent:"EaglerForge — клиент с ModAPI"},panel);
+ const clientInfo=el("p",{textContent:"Загрузи HTML-клиент, уже обработанный EaglerForge Injector. Он сохранится в браузере и будет запускаться вместо стандартного клиента."},panel);
+ const clientInput=el("input",{type:"file",accept:".html,.htm,text/html"},panel);
+ const clientStatus=el("p",{textContent:"Совместимый клиент ещё не импортирован."},panel);
+ const launch=el("button",{textContent:"Запустить импортированный клиент"},panel);
+ const defaultLaunch=el("button",{textContent:"Вернуться к стандартному клиенту"},panel);
+ let activeUrl=null;
+ async function getClient(){const a=await allMods(CLIENTS);return a[0]||null;}
+ async function applyClient(useImported){const frame=document.querySelector("iframe");if(!frame)return;if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=null;}if(useImported){const item=await getClient();if(!item){clientStatus.textContent="Сначала импортируй обработанный HTML-клиент.";return;}activeUrl=URL.createObjectURL(item.blob);frame.src=activeUrl;clientStatus.textContent="Запущен импортированный EaglerForge-клиент: "+item.filename;}else{frame.src="./client.html";clientStatus.textContent="Запущен стандартный клиент.";}}
+ clientInput.onchange=async()=>{const file=clientInput.files?.[0];if(!file)return;if(file.size>100*1024*1024){clientStatus.textContent="Файл больше 100 МБ.";clientInput.value="";return;}if(!/\\.html?$/i.test(file.name)){clientStatus.textContent="Нужен HTML-файл клиента.";return;}clientStatus.textContent="Проверяю HTML-клиент…";try{const head=(await file.slice(0,2*1024*1024).text()).toLowerCase();if(!head.includes("<html")||(!head.includes("eaglercraft")&&!head.includes("teavm")&&!head.includes("minecraft"))){throw Error("Файл не похож на HTML-клиент Eaglercraft.");}const record={id:"active",filename:file.name,size:file.size,blob:file,added:Date.now()};await dbop("readwrite",s=>s.put(record),CLIENTS);clientStatus.textContent="Клиент сохранён ("+(file.size/1024/1024).toFixed(1)+" МБ). Можно запускать.";}catch(e){clientStatus.textContent="Ошибка импорта: "+e.message;}clientInput.value="";};
+ launch.onclick=()=>applyClient(true).catch(e=>clientStatus.textContent="Не удалось запустить: "+e.message);
+ defaultLaunch.onclick=()=>applyClient(false).catch(e=>clientStatus.textContent="Ошибка: "+e.message);
+ getClient().then(c=>{if(c)clientStatus.textContent="Сохранён клиент: "+c.filename+" ("+(c.size/1024/1024).toFixed(1)+" МБ).";}).catch(e=>clientStatus.textContent="Хранилище клиента недоступно: "+e.message);
+
  const status=el("p",{textContent:"Выбери .jar файл для проверки и сохранения."},panel);
  const list=el("div",{},panel);
- const note=el("p",{innerText:"Важно: это пока менеджер и анализатор JAR. Обычные Forge-моды с Java-кодом ещё не запускаются в Eaglercraft; переключатель ниже хранит состояние, но не включает Java-код."},panel);
+ const note=el("p",{innerText:"Важно: обычные Minecraft Forge .jar здесь не запускаются. Для моддинга нужен EaglerForge-клиент и JavaScript-моды под ModAPI. Загружай HTML только из доверенных источников: моды выполняют код в браузере."},panel);
  const close=el("button",{textContent:"Закрыть"},panel);
  async function render(){list.replaceChildren();let items;try{items=await allMods();}catch(e){status.textContent="Хранилище недоступно: "+e.message;return;}if(!items.length){el("p",{textContent:"Пока нет добавленных JAR-модов."},list);return;}for(const item of items){const card=el("div",{className:"efml-card"},list);el("strong",{textContent:item.name},card);el("div",{textContent:item.filename+" · "+(item.size/1024/1024).toFixed(2)+" МБ"},card);el("small",{textContent:item.details},card);el("div",{textContent:"Состояние: сохранён в библиотеке (не загружается в игру)."},card);const remove=el("button",{textContent:"Удалить"},card);remove.onclick=async()=>{await dbop("readwrite",s=>s.delete(item.id));render();};}}
  button.onclick=()=>{panel.hidden=false;render();};close.onclick=()=>panel.hidden=true;

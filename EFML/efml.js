@@ -29,6 +29,10 @@ function init(){
  const input=el("input",{type:"file",accept:".jar,application/java-archive"},panel);
  const clientTitle=el("h2",{textContent:"EaglerForge — клиент с ModAPI"},panel);
  const clientInfo=el("p",{textContent:"Загрузи HTML-клиент, уже обработанный EaglerForge Injector. Он сохранится в браузере и будет запускаться вместо стандартного клиента."},panel);
+ const injectorLink=el("a",{textContent:"Открыть EaglerForge Injector",href:"https://eaglerforge.github.io/EaglerForgeInjector/",target:"_blank",rel:"noopener noreferrer"},panel);
+ const sourceLink=el("a",{textContent:"Скачать исходный unminified-клиент 1.8",href:"https://github.com/Eaglercraft-Archive/unminified-eaglercraft-builds/releases/latest",target:"_blank",rel:"noopener noreferrer"},panel);
+ const steps=el("p",{textContent:"Порядок: скачай unminified HTML → открой Injector → загрузи файл → Make modded client → импортируй полученный HTML ниже → Запустить импортированный клиент."},panel);
+
  const clientInput=el("input",{type:"file",accept:".html,.htm,text/html"},panel);
  const clientStatus=el("p",{textContent:"Совместимый клиент ещё не импортирован."},panel);
  const launch=el("button",{textContent:"Запустить импортированный клиент"},panel);

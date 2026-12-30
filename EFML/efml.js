@@ -15,8 +15,21 @@ async function inspect(file){
  let p=u32(v,e+16);
  for(let i=0;i<count;i++){if(p+46>end||u32(v,p)!==0x02014b50)throw Error("Повреждённая запись ZIP");const nl=u16(v,p+28),xl=u16(v,p+30),cl=u16(v,p+32);if(p+46+nl+xl+cl>end)throw Error("Неверная длина ZIP");const name=decoder.decode(b.subarray(p+46,p+46+nl));entries.set(name,{method:u16(v,p+10),flags:u16(v,p+8),compressed:u32(v,p+20),size:u32(v,p+24),offset:u32(v,p+42)});p+=46+nl+xl+cl;}
  async function read(a){if(a.size>max||(a.flags&1))throw Error("Слишком большой или зашифрованный файл");const p=a.offset;if(p+30>b.length||u32(v,p)!==0x04034b50)throw Error("Повреждённый ZIP");const start=p+30+u16(v,p+26)+u16(v,p+28),stop=start+a.compressed;if(stop>b.length)throw Error("Файл обрезан");const data=b.slice(start,stop);if(a.method===0)return data;if(a.method!==8||!window.DecompressionStream)throw Error("Нет поддержки распаковки ZIP");const reader=new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader(),chunks=[];let size=0;try{for(;;){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>a.size||size>max)throw Error("Превышен размер распаковки");chunks.push(x.value);}}finally{reader.releaseLock();}if(size!==a.size)throw Error("Неверный размер распаковки");const out=new Uint8Array(size);let at=0;for(const c of chunks){out.set(c,at);at+=c.length;}return out;}
- const meta=entries.get("mcmod.info");let mods=[];if(meta){const m=JSON.parse(decoder.decode(await read(meta)));mods=Array.isArray(m)?m:Array.isArray(m.modList)?m.modList:[];}
- return {mods,classes:[...entries.keys()].filter(x=>x.endsWith(".class")).length,assets:[...entries.keys()].filter(x=>x.startsWith("assets/")).length};
+ const meta=entries.get("mcmod.info"),fabricMeta=entries.get("fabric.mod.json"),forgeMeta=entries.get("META-INF/mods.toml")||entries.get("META-INF/neoforge.mods.toml"),manifestEntry=entries.get("META-INF/MANIFEST.MF");
+ let mods=[],manifest="",fabric=null,forgeToml="";
+ if(meta){const m=JSON.parse(decoder.decode(await read(meta)));mods=Array.isArray(m)?m:Array.isArray(m.modList)?m.modList:[];}
+ if(manifestEntry)manifest=decoder.decode(await read(manifestEntry));
+ if(fabricMeta){try{fabric=JSON.parse(decoder.decode(await read(fabricMeta)));}catch(_){}}
+ if(forgeMeta)forgeToml=decoder.decode(await read(forgeMeta));
+ const names=[...entries.keys()],classes=names.filter(x=>x.endsWith(".class")).length;
+ const kind=fabricMeta?"Fabric mod (не совместим с Forge без портирования)":(meta||forgeMeta?"Forge/FML mod (Java bytecode)": "Java archive — формат мода не подтверждён");
+ const flags=[];
+ if(/FMLCorePlugin/i.test(manifest))flags.push("Coremod");
+ if(/FMLAT:/i.test(manifest)||names.some(x=>/\.cfg$/i.test(x)&&x.toLowerCase().includes("at")))flags.push("Access Transformer");
+ if(names.some(x=>/mixins.*\.json$/i.test(x)))flags.push("Mixin config");
+ if(names.some(x=>x.startsWith("META-INF/services/")))flags.push("Java Service Provider");
+ const detected=fabric?[{name:fabric.name||fabric.id||"Fabric mod",modid:fabric.id||"",version:fabric.version||"unknown"}]:mods;
+ return {mods:detected,kind,flags,classes,assets:names.filter(x=>x.startsWith("assets/")).length,dependencies:fabric?.depends||null,forgeToml:forgeToml.slice(0,1200)};
 }
 function el(tag,props={},parent){const n=document.createElement(tag);Object.assign(n,props);if(parent)parent.append(n);return n;}
 function init(){
@@ -110,7 +123,7 @@ function init(){
  const close=el("button",{textContent:"Закрыть"},panel);
  async function render(){list.replaceChildren();let items;try{items=await allMods();}catch(e){status.textContent="Хранилище недоступно: "+e.message;return;}if(!items.length){el("p",{textContent:"Пока нет добавленных JAR-модов."},list);return;}for(const item of items){const card=el("div",{className:"efml-card"},list);el("strong",{textContent:item.name},card);el("div",{textContent:item.filename+" · "+(item.size/1024/1024).toFixed(2)+" МБ"},card);el("small",{textContent:item.details},card);el("div",{textContent:"Состояние: сохранён в библиотеке (не загружается в игру)."},card);const remove=el("button",{textContent:"Удалить"},card);remove.onclick=async()=>{await dbop("readwrite",s=>s.delete(item.id));render();};}}
  button.onclick=()=>{panel.hidden=false;render();};close.onclick=()=>panel.hidden=true;
- input.onchange=async()=>{const file=input.files?.[0];if(!file)return;status.textContent="Проверяю JAR…";try{const r=await inspect(file);const first=r.mods[0]||{};const name=first.name||first.modid||file.name;const details="Java-классов: "+r.classes+"; ресурсов: "+r.assets+"; модов в mcmod.info: "+r.mods.length;const record={id:crypto.randomUUID(),filename:file.name,name,size:file.size,details,blob:file,added:Date.now()};await dbop("readwrite",s=>s.put(record));status.textContent="JAR проверен и сохранён в библиотеке. Обнаружено модов: "+r.mods.length+". Но Java-код не запускается.";await render();}catch(e){status.textContent="Ошибка: "+e.message;}input.value="";};
+ input.onchange=async()=>{const file=input.files?.[0];if(!file)return;status.textContent="Проверяю JAR…";try{const r=await inspect(file);const first=r.mods[0]||{};const name=first.name||first.modid||file.name;const details=r.kind+"; Java-классов: "+r.classes+"; ресурсов: "+r.assets+"; обнаружено записей модов: "+r.mods.length+(r.flags.length?"; признаки: "+r.flags.join(", "):"");const record={id:crypto.randomUUID(),filename:file.name,name,size:file.size,details,blob:file,added:Date.now()};await dbop("readwrite",s=>s.put(record));status.textContent="JAR проверен и сохранён в библиотеке. Обнаружено модов: "+r.mods.length+". Но Java-код не запускается.";await render();}catch(e){status.textContent="Ошибка: "+e.message;}input.value="";};
  // Hide an offline-download promo if the client ever inserts one; leave all game controls untouched.
  function removeOfflinePromo(){const frame=document.querySelector("iframe");try{const doc=frame?.contentDocument;if(!doc)return;for(const n of doc.querySelectorAll("a,button")){const t=(n.innerText||n.textContent||"").trim().toLowerCase();if(/download\s+offline|скачать\s+офлайн|скачать\s+оффлайн/.test(t))n.remove();}}catch(_){}}
  const frame=document.querySelector("iframe");if(frame){frame.addEventListener("load",()=>{removeOfflinePromo();try{const doc=frame.contentDocument;new MutationObserver(removeOfflinePromo).observe(doc.body,{childList:true,subtree:true});}catch(_){}});setInterval(removeOfflinePromo,1500);}

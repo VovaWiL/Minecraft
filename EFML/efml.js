@@ -1,9 +1,9 @@
 /* EFML browser-side mod library. Forge Java bytecode is inspected and stored, not executed. */
 (() => {
 "use strict";
-const decoder=new TextDecoder(), max=64*1024*1024, DB="efml-mod-library", STORE="mods", CLIENTS="clients";
+const decoder=new TextDecoder(), max=64*1024*1024, DB="efml-mod-library", STORE="mods", CLIENTS="clients", JSMODS="jsmods";
 const u16=(v,p)=>v.getUint16(p,true),u32=(v,p)=>v.getUint32(p,true);
-function openDB(){return new Promise((ok,no)=>{const q=indexedDB.open(DB,2);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains(STORE))q.result.createObjectStore(STORE,{keyPath:"id"});if(!q.result.objectStoreNames.contains(CLIENTS))q.result.createObjectStore(CLIENTS,{keyPath:"id"});};q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});}
+function openDB(){return new Promise((ok,no)=>{const q=indexedDB.open(DB,3);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains(STORE))q.result.createObjectStore(STORE,{keyPath:"id"});if(!q.result.objectStoreNames.contains(CLIENTS))q.result.createObjectStore(CLIENTS,{keyPath:"id"});if(!q.result.objectStoreNames.contains(JSMODS))q.result.createObjectStore(JSMODS,{keyPath:"id"});};q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});}
 async function dbop(mode,fn,store=STORE){const db=await openDB();return new Promise((ok,no)=>{const tx=db.transaction(store,mode),s=tx.objectStore(store);let result;try{result=fn(s);}catch(e){no(e);return;}tx.oncomplete=()=>{db.close();ok(result?.result);};tx.onerror=()=>{db.close();no(tx.error);};});}
 async function allMods(store=STORE){const db=await openDB();return new Promise((ok,no)=>{const q=db.transaction(store).objectStore(store).getAll();q.onsuccess=()=>{db.close();ok(q.result||[])};q.onerror=()=>{db.close();no(q.error)}});}
 async function inspect(file){
@@ -33,13 +33,71 @@ function init(){
  const sourceLink=el("a",{textContent:"Скачать исходный unminified-клиент 1.8",href:"https://github.com/Eaglercraft-Archive/unminified-eaglercraft-builds/releases/latest",target:"_blank",rel:"noopener noreferrer"},panel);
  const steps=el("p",{textContent:"Порядок: скачай unminified HTML → открой Injector → загрузи файл → Make modded client → импортируй полученный HTML ниже → Запустить импортированный клиент."},panel);
 
+
+ const modTitle=el("h2",{textContent:"JavaScript-моды EaglerForge"},panel);
+ const modDescription=el("p",{textContent:"Загружай .js-моды, созданные для EaglerForge ModAPI. Они будут сохранены локально и переданы в обработанный клиент при запуске. Forge .jar здесь не исполняются."},panel);
+ const jsInput=el("input",{type:"file",accept:".js,text/javascript"},panel);
+ const jsStatus=el("p",{textContent:"JS-моды ещё не добавлены."},panel);
+ const jsList=el("div",{},panel);
+ async function renderJsMods(){
+   jsList.replaceChildren();
+   const mods=await allMods(JSMODS);
+   if(!mods.length){el("p",{textContent:"Список пуст."},jsList);return;}
+   for(const mod of mods){
+     const card=el("div",{className:"efml-card"},jsList);
+     el("strong",{textContent:mod.filename},card);
+     el("div",{textContent:(mod.size/1024).toFixed(1)+" КБ · сохранён локально"},card);
+     const del=el("button",{textContent:"Удалить"},card);
+     del.onclick=async()=>{await dbop("readwrite",st=>st.delete(mod.id),JSMODS);await renderJsMods();jsStatus.textContent="Мод удалён из библиотеки. Перезапусти клиент, чтобы изменения вступили в силу.";};
+   }
+ }
+ jsInput.onchange=async()=>{
+   const file=jsInput.files?.[0];if(!file)return;
+   try{
+     if(!file.name.toLowerCase().endsWith(".js"))throw Error("Нужен файл .js");
+     if(file.size>5*1024*1024)throw Error("JS-мод больше 5 МБ");
+     const code=await file.text();
+     if(!code.trim())throw Error("Файл пустой");
+     const record={id:crypto.randomUUID(),filename:file.name,size:file.size,code,added:Date.now()};
+     await dbop("readwrite",st=>st.put(record),JSMODS);
+     jsStatus.textContent="Мод сохранён. Он будет установлен в EaglerForge-клиент при следующем запуске.";
+     await renderJsMods();
+   }catch(e){jsStatus.textContent="Ошибка: "+e.message;}
+   jsInput.value="";
+ };
+ renderJsMods().catch(e=>jsStatus.textContent="Ошибка хранилища: "+e.message);
+
  const clientInput=el("input",{type:"file",accept:".html,.htm,text/html"},panel);
  const clientStatus=el("p",{textContent:"Совместимый клиент ещё не импортирован."},panel);
  const launch=el("button",{textContent:"Запустить импортированный клиент"},panel);
  const defaultLaunch=el("button",{textContent:"Вернуться к стандартному клиенту"},panel);
  let activeUrl=null;
  async function getClient(){const a=await allMods(CLIENTS);return a[0]||null;}
- async function applyClient(useImported){const frame=document.querySelector("iframe");if(!frame)return;if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=null;}if(useImported){const item=await getClient();if(!item){clientStatus.textContent="Сначала импортируй обработанный HTML-клиент.";return;}frame.srcdoc=await item.blob.text();clientStatus.textContent="Запущен импортированный EaglerForge-клиент: "+item.filename;}else{frame.src="./client.html";clientStatus.textContent="Запущен стандартный клиент.";}}
+ async function applyClient(useImported){
+   const frame=document.querySelector("iframe");if(!frame)return;
+   if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=null;}
+   if(useImported){
+     const item=await getClient();if(!item){clientStatus.textContent="Сначала импортируй обработанный HTML-клиент.";return;}
+     const html=await item.blob.text();
+     frame.onload=null;
+     frame.srcdoc=html;
+     clientStatus.textContent="Запущен импортированный EaglerForge-клиент: "+item.filename;
+     frame.addEventListener("load",async function installLocalMods(){
+       frame.removeEventListener("load",installLocalMods);
+       const mods=await allMods(JSMODS);if(!mods.length)return;
+       const win=frame.contentWindow;
+       let ready=false;
+       for(let i=0;i<60;i++){try{if(typeof win.addFileMod==="function"){ready=true;break;}}catch(_){} await new Promise(r=>setTimeout(r,500));}
+       if(!ready){jsStatus.textContent="Клиент запущен, но EaglerForge ModAPI/загрузчик не обнаружен. Проверь, что HTML действительно обработан Injector.";return;}
+       try{
+         for(const mod of mods)await win.addFileMod(mod.filename,mod.code);
+         jsStatus.textContent="Установлено JS-модов: "+mods.length+". Перезагружаю игру для их загрузки…";
+         frame.onload=null;
+         frame.srcdoc=html;
+       }catch(e){jsStatus.textContent="Ошибка передачи модов в EaglerForge: "+e.message;}
+     },{once:true});
+   }else{frame.onload=null;frame.src="./client.html";clientStatus.textContent="Запущен стандартный клиент. Для ModAPI нужен импортированный EaglerForge-клиент.";}
+ }
  clientInput.onchange=async()=>{const file=clientInput.files?.[0];if(!file)return;if(file.size>100*1024*1024){clientStatus.textContent="Файл больше 100 МБ.";clientInput.value="";return;}if(!file.name.toLowerCase().endsWith(".html")&&!file.name.toLowerCase().endsWith(".htm")){clientStatus.textContent="Нужен HTML-файл клиента.";return;}clientStatus.textContent="Проверяю HTML-клиент…";try{const head=(await file.slice(0,2*1024*1024).text()).toLowerCase();if(!head.includes("<html")||(!head.includes("eaglercraft")&&!head.includes("teavm")&&!head.includes("minecraft"))){throw Error("Файл не похож на HTML-клиент Eaglercraft.");}const record={id:"active",filename:file.name,size:file.size,blob:file,added:Date.now()};await dbop("readwrite",s=>s.put(record),CLIENTS);clientStatus.textContent="Клиент сохранён ("+(file.size/1024/1024).toFixed(1)+" МБ). Можно запускать.";}catch(e){clientStatus.textContent="Ошибка импорта: "+e.message;}clientInput.value="";};
  launch.onclick=()=>applyClient(true).catch(e=>clientStatus.textContent="Не удалось запустить: "+e.message);
  defaultLaunch.onclick=()=>applyClient(false).catch(e=>clientStatus.textContent="Ошибка: "+e.message);

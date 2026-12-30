@@ -8,3 +8,5 @@ node --test EFML/tests/*.test.mjs
 ```
 
 The JAR inspector tests build small ZIP fixtures in memory; no downloaded mod archives are needed.
+
+CI also runs these regression tests on every EFML change.

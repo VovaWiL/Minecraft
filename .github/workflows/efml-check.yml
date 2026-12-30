@@ -20,3 +20,5 @@ jobs:
           node-version: "22"
       - name: Check EFML JavaScript syntax
         run: node --check EFML/efml.js
+      - name: Test JAR inspector
+        run: node --test EFML/tests/*.test.mjs

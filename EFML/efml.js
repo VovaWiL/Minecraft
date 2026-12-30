@@ -36,6 +36,8 @@ function init(){
 
  const modTitle=el("h2",{textContent:"JavaScript-моды EaglerForge"},panel);
  const modDescription=el("p",{textContent:"Загружай .js-моды, созданные для EaglerForge ModAPI. Они будут сохранены локально и переданы в обработанный клиент при запуске. Forge .jar здесь не исполняются."},panel);
+ const sampleButton=el("button",{textContent:"Добавить тестовый мод"},panel);
+ sampleButton.onclick=async()=>{const code='(function(){if(!globalThis.ModAPI){console.error("EFML test mod: ModAPI is missing");return;}ModAPI.addEventListener("load",function(){ModAPI.displayToChat("EFML: EaglerForge ModAPI работает!");});})();';await dbop("readwrite",st=>st.put({id:"efml-test-mod",filename:"efml-test-mod.js",size:code.length,code,added:Date.now()}),JSMODS);jsStatus.textContent="Тестовый мод добавлен. Запусти обработанный EaglerForge-клиент.";await renderJsMods();};
  const jsInput=el("input",{type:"file",accept:".js,text/javascript"},panel);
  const jsStatus=el("p",{textContent:"JS-моды ещё не добавлены."},panel);
  const jsList=el("div",{},panel);

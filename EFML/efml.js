@@ -90,7 +90,7 @@ function init(){
        for(let i=0;i<60;i++){try{if(typeof win.addFileMod==="function"){ready=true;break;}}catch(_){} await new Promise(r=>setTimeout(r,500));}
        if(!ready){jsStatus.textContent="Клиент запущен, но EaglerForge ModAPI/загрузчик не обнаружен. Проверь, что HTML действительно обработан Injector.";return;}
        try{
-         for(const mod of mods)await win.addFileMod(mod.filename,mod.code);
+         for(const mod of mods){const current=await win.getMods();const index=current.indexOf(mod.filename);if(index>=0)await win.removeMod(index);await win.addFileMod(mod.filename,mod.code);}
          jsStatus.textContent="Установлено JS-модов: "+mods.length+". Перезагружаю игру для их загрузки…";
          frame.onload=null;
          frame.srcdoc=html;

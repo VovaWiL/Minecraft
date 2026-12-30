@@ -80,7 +80,9 @@ test("reads modern Forge mods.toml metadata", async () => {
   const result = await inspect(jar);
   assert.equal(result.mods[0].modid, "sample");
   assert.equal(result.mods[0].name, "Sample Mod");
-  assert.equal(result.mods[0].version, "2.0");\n  assert.equal(result.dependencies[0].dependency, "library");\n  assert.equal(result.dependencies[0].side, "BOTH");
+  assert.equal(result.mods[0].version, "2.0");
+  assert.equal(result.dependencies[0].dependency, "library");
+  assert.equal(result.dependencies[0].side, "BOTH");
 });
 
 test("rejects malformed archives", async () => {

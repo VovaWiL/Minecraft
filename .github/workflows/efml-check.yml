@@ -1,0 +1,22 @@
+name: EFML checks
+
+on:
+  push:
+    paths:
+      - "EFML/**"
+      - ".github/workflows/efml-check.yml"
+  pull_request:
+    paths:
+      - "EFML/**"
+      - ".github/workflows/efml-check.yml"
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check EFML JavaScript syntax
+        run: node --check EFML/efml.js

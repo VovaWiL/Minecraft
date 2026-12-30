@@ -28,7 +28,7 @@ async function inspect(file){
  if(/FMLAT:/i.test(manifest)||names.some(x=>/\.cfg$/i.test(x)&&x.toLowerCase().includes("at")))flags.push("Access Transformer");
  if(names.some(x=>/mixins.*\.json$/i.test(x)))flags.push("Mixin config");
  if(names.some(x=>x.startsWith("META-INF/services/")))flags.push("Java Service Provider");
- const tomlMods=forgeToml.split("[[mods]]").slice(1).map((section)=>{const value=(key)=>{const line=section.split("\n").find(x=>x.trim().startsWith(key+" ="));if(!line)return "";const raw=line.slice(line.indexOf("=")+1).trim();return raw.startsWith('"')||raw.startsWith("'")?raw.slice(1,-1):raw;};return {modid:value("modId"),name:value("displayName")||value("modId"),version:value("version")};}).filter(x=>x.modid||x.name);
+ const tomlMods=forgeToml.split("[[mods]]").slice(1).map((section)=>{const value=(key)=>{const line=section.split("\n").find(x=>x.includes("=")&&x.slice(0,x.indexOf("=")).trim()===key);if(!line)return "";const raw=line.slice(line.indexOf("=")+1).trim();return raw.startsWith('"')||raw.startsWith("'")?raw.slice(1,-1):raw;};return {modid:value("modId"),name:value("displayName")||value("modId"),version:value("version")};}).filter(x=>x.modid||x.name);
  const detected=fabric?[{name:fabric.name||fabric.id||"Fabric mod",modid:fabric.id||"",version:fabric.version||"unknown"}]:(tomlMods.length?tomlMods:mods);
  const manifestValue=(key)=>{const m=manifest.match(new RegExp("^"+key+"\\s*:\\s*(.+)$","im"));return m?m[1].trim():null;};
  const entrypoints={mainClass:manifestValue("Main-Class"),corePlugin:manifestValue("FMLCorePlugin"),tweakClass:manifestValue("TweakClass"),fabricEntrypoints:fabric?.entrypoints||null};

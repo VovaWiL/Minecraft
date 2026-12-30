@@ -75,12 +75,12 @@ test("inspects Forge mcmod.info, class files, assets and coremod markers", async
 
 test("reads modern Forge mods.toml metadata", async () => {
   const jar = makeZip({
-    "META-INF/mods.toml": 'modLoader="javafml"\n[[mods]]\nmodId="sample"\ndisplayName="Sample Mod"\nversion="2.0"\n'
+    "META-INF/mods.toml": 'modLoader="javafml"\n[[mods]]\nmodId="sample"\ndisplayName="Sample Mod"\nversion="2.0"\n[[dependencies.sample]]\nmodId="library"\nmandatory=true\nversionRange="[1,2)"\nside="BOTH"\n'
   });
   const result = await inspect(jar);
   assert.equal(result.mods[0].modid, "sample");
   assert.equal(result.mods[0].name, "Sample Mod");
-  assert.equal(result.mods[0].version, "2.0");
+  assert.equal(result.mods[0].version, "2.0");\n  assert.equal(result.dependencies[0].dependency, "library");\n  assert.equal(result.dependencies[0].side, "BOTH");
 });
 
 test("rejects malformed archives", async () => {

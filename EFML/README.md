@@ -9,7 +9,7 @@ EFML is a browser-side manager for Eaglercraft clients and EaglerForge JavaScrip
 - Includes a small test mod that prints a chat message when the ModAPI `load` event fires.
 - Reloads the imported client after installing mods so the EaglerForge mod loader can load them on startup.
 - Keeps the original client available as a fallback.
-- Can inspect and store Forge `.jar` files as archives for reference.
+- Inspects JAR metadata, entry points, class packages, resource paths, and compatibility flags; reports can be downloaded as JSON.\n- Generates a starter EaglerForge JavaScript porting template from a JAR analysis (not an automatic conversion).\n- Stores Forge `.jar` files as archives for reference.
 
 ## Important compatibility limits
 
@@ -87,3 +87,4 @@ EFML inspects archive metadata such as `mcmod.info`, `fabric.mod.json`, Forge `m
 - [Eaglercraft modding / Zeus documentation](https://eaglercraft.com/docs/modding)
 - [Eaglercraft 26.2 build-time Fabric mod loader example](https://github.com/omigabeta/eagler-modloader-26.2)
 
+\n\n## Porting a JAR\n\nSee [PORTING.md](./PORTING.md) for the analyzer report fields, compatibility classification, ModAPI starter example, and a practical porting/testing workflow.\n
